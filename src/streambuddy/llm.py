@@ -32,6 +32,12 @@ def _exe() -> Path | None:
 
 def _env() -> dict:
     env = dict(os.environ)
+    if os.name != "nt":
+        # Die Linux-Pakete von llama.cpp bringen ihre Bibliotheken neben llama-server mit
+        exe = _exe()
+        if exe:
+            env["LD_LIBRARY_PATH"] = os.pathsep.join([str(exe.parent), env.get("LD_LIBRARY_PATH", "")])
+        return env
     site = Path(sys.prefix) / "Lib" / "site-packages"
     extra = [str(site / n / "bin") for n in ("_rocm_sdk_libraries", "_rocm_sdk_core") if (site / n / "bin").exists()]
     if extra:
@@ -43,9 +49,10 @@ def backend() -> str:
     exe = _exe()
     if not exe:
         return ""
-    if (exe.parent / "ggml-hip.dll").exists():
+    namen = {p.name for p in exe.parent.iterdir()}
+    if namen & {"ggml-hip.dll", "libggml-hip.so"}:
         return "ROCm"
-    if (exe.parent / "ggml-cuda.dll").exists():
+    if namen & {"ggml-cuda.dll", "libggml-cuda.so"}:
         return "CUDA"
     return "CPU"
 

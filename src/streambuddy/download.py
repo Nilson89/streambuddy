@@ -8,9 +8,11 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import sys
+import tarfile
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -29,8 +31,28 @@ def _laden(url: str, ziel: Path) -> None:
         shutil.copyfileobj(r, f, 1 << 20)
 
 
+def muster(art: str, windows: bool) -> list[str]:
+    """Paketnamen im llama.cpp-Release. Unter Linux gibt es die Pakete für Ubuntu, sie laufen auch auf anderen
+    aktuellen Distributionen (getestet auf CachyOS)."""
+    if windows:
+        return [r"bin-win-rocm-[\d.]+-x64\.zip$"] if art == "rocm" else \
+            [r"^llama-.*bin-win-cuda-12[\d.]*-x64\.zip$", r"^cudart-llama-bin-win-cuda-12[\d.]*-x64\.zip$"]
+    # Unter Linux bringt das cudart-Paket die CUDA-Bibliotheken mit, dann braucht es kein CUDA Toolkit
+    return [r"^llama-.*bin-ubuntu-rocm-[\d.]+-x64\.tar\.gz$"] if art == "rocm" else \
+        [r"^llama-.*bin-ubuntu-cuda-12[\d.]*-x64\.tar\.gz$", r"^cudart-llama-.*bin-ubuntu-cuda-12[\d.]*-x64\.tar\.gz$"]
+
+
+def _auspacken(paket: Path, ziel: Path) -> None:
+    if paket.name.endswith(".zip"):
+        with zipfile.ZipFile(paket) as f:
+            f.extractall(ziel)
+    else:
+        with tarfile.open(paket) as f:
+            f.extractall(ziel, filter="data")
+
+
 def llama(art: str) -> None:
-    exe = list(config.LLAMA.rglob("llama-server.exe"))
+    exe = list(config.LLAMA.rglob("llama-server.exe" if os.name == "nt" else "llama-server"))
     marker = config.LLAMA / "version.txt"
     if exe and marker.exists() and marker.read_text().strip() == f"{LLAMA_TAG}-{art}":
         print(f"- llama.cpp {LLAMA_TAG} ({art}) ist schon da")
@@ -39,18 +61,15 @@ def llama(art: str) -> None:
     api = f"https://api.github.com/repos/ggml-org/llama.cpp/releases/tags/{LLAMA_TAG}"
     rel = json.load(urllib.request.urlopen(urllib.request.Request(api, headers={"User-Agent": "streambuddy-installer"})))
     namen = {a["name"]: a["browser_download_url"] for a in rel["assets"]}
-    muster = [r"bin-win-rocm-[\d.]+-x64\.zip$"] if art == "rocm" else \
-        [r"^llama-.*bin-win-cuda-12[\d.]*-x64\.zip$", r"^cudart-llama-bin-win-cuda-12[\d.]*-x64\.zip$"]
     shutil.rmtree(config.LLAMA, ignore_errors=True)
     config.LLAMA.mkdir(parents=True)
-    for m in muster:
+    for m in muster(art, os.name == "nt"):
         treffer = sorted(n for n in namen if re.search(m, n))
         if not treffer:
             raise RuntimeError(f"Kein passendes llama.cpp-Paket ({m}) im Release {LLAMA_TAG}")
         z = config.LLAMA / treffer[-1]
         _laden(namen[treffer[-1]], z)
-        with zipfile.ZipFile(z) as f:
-            f.extractall(config.LLAMA)
+        _auspacken(z, config.LLAMA)
         z.unlink()
     marker.write_text(f"{LLAMA_TAG}-{art}")
 
