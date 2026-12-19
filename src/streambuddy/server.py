@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import threading
 import time
@@ -292,6 +293,8 @@ def ordner_oeffnen(d: dict = Body(...)):
         raise HTTPException(400)
     if os.name == "nt":
         os.startfile(p if p.is_dir() else p.parent)
+    elif shutil.which("xdg-open"):
+        subprocess.Popen(["xdg-open", str(p if p.is_dir() else p.parent)])
     return {"ok": True}
 
 

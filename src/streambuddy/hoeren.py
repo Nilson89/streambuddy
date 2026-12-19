@@ -3,6 +3,7 @@ Cutter gemeinsam nutzen. Zwei Kopien hätten zusammen mit Gemma den Grafikspeich
 """
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 import threading
@@ -84,11 +85,26 @@ def audio_laden(pfad: Path | str, start: float = 0.0, dauer: float | None = None
 
 
 def mikrofone() -> list[str]:
-    """Audio-Eingänge (DirectShow), wie OBS und ffmpeg sie sehen."""
+    """Audio-Eingänge, wie OBS und ffmpeg sie sehen: unter Windows DirectShow, unter Linux die Quellen von
+    PulseAudio bzw. PipeWire (pactl). Monitor-Quellen (der Ton, der gerade abgespielt wird) kommen ans Ende."""
+    if os.name != "nt":
+        try:
+            r = subprocess.run(["pactl", "list", "short", "sources"], capture_output=True, text=True, timeout=10)
+        except (OSError, subprocess.TimeoutExpired):
+            return []
+        namen = [z.split("\t")[1] for z in r.stdout.splitlines() if len(z.split("\t")) > 1]
+        return sorted(namen, key=lambda n: n.endswith(".monitor"))
     r = subprocess.run(["ffmpeg", "-hide_banner", "-list_devices", "true", "-f", "dshow", "-i", "dummy"],
                        capture_output=True, text=True, encoding="utf-8", errors="replace",
                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     return re.findall(r'"([^"]+)" \(audio\)', r.stderr)
+
+
+def _eingang(geraet: str) -> list[str]:
+    """ffmpeg-Eingabe für ein Mikrofon: DirectShow unter Windows, PulseAudio (auch PipeWire) unter Linux."""
+    if os.name == "nt":
+        return ["-f", "dshow", "-i", f"audio={geraet}"]
+    return ["-f", "pulse", "-i", geraet]
 
 
 def mithoeren(geraet: str, block: int = 15, stop: threading.Event | None = None) -> Iterator[tuple[float, np.ndarray]]:
@@ -102,7 +118,7 @@ def mithoeren(geraet: str, block: int = 15, stop: threading.Event | None = None)
         if netz:
             quelle = ["-listen", "1", "-i", f"rtmp://0.0.0.0:{RTMP_PORT}/live/streambuddy", "-vn"]
         else:
-            quelle = ["-f", "dshow", "-i", f"audio={geraet}"]
+            quelle = _eingang(geraet)
         p = subprocess.Popen(["ffmpeg", "-v", "error", "-nostdin", *quelle, "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"],
                              stdout=subprocess.PIPE, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         if stop:   # beim Stoppen ffmpeg sofort beenden, auch wenn es noch auf OBS wartet (gibt den Port frei)

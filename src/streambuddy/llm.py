@@ -30,8 +30,17 @@ def _exe() -> Path | None:
     return None
 
 
+def _bibliotheken() -> list[str]:
+    """Linux: llama.cpp und das cudart-Paket entpacken in getrennte Ordner unter data/llama. llama-server findet
+    die CUDA-Bibliotheken nur, wenn jeder Ordner mit .so-Dateien im LD_LIBRARY_PATH steht."""
+    return sorted({str(p.parent) for p in config.LLAMA.rglob("*.so*") if p.is_file()})
+
+
 def _env() -> dict:
     env = dict(os.environ)
+    if os.name != "nt":
+        env["LD_LIBRARY_PATH"] = os.pathsep.join([*_bibliotheken(), env.get("LD_LIBRARY_PATH", "")])
+        return env
     site = Path(sys.prefix) / "Lib" / "site-packages"
     extra = [str(site / n / "bin") for n in ("_rocm_sdk_libraries", "_rocm_sdk_core") if (site / n / "bin").exists()]
     if extra:
@@ -43,9 +52,10 @@ def backend() -> str:
     exe = _exe()
     if not exe:
         return ""
-    if (exe.parent / "ggml-hip.dll").exists():
+    namen = {p.name for p in exe.parent.iterdir()}
+    if namen & {"ggml-hip.dll", "libggml-hip.so"}:
         return "ROCm"
-    if (exe.parent / "ggml-cuda.dll").exists():
+    if namen & {"ggml-cuda.dll", "libggml-cuda.so"}:
         return "CUDA"
     return "CPU"
 
