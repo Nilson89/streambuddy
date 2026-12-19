@@ -1,0 +1,80 @@
+"""Prüft die Linux-Wege ohne Grafikkarte und ohne Netz: Paketnamen, Mikrofonliste, Speicheranzeige.
+
+Aufruf: python -m unittest tests.test_linux
+"""
+import json
+import os
+import subprocess
+import unittest
+from unittest import mock
+
+from streambuddy import download, gpu, hoeren
+
+# Echte Asset-Namen aus dem llama.cpp-Release b13171 (Stand 19.12.2026)
+ASSETS = [
+    "cudart-llama-bin-win-cuda-12.4-x64.zip", "cudart-llama-bin-win-cuda-13.5-x64.zip",
+    "llama-b13171-bin-win-cuda-12.4-x64.zip", "llama-b13171-bin-win-cuda-13.5-x64.zip",
+    "llama-b13171-bin-win-rocm-10.0-x64.zip", "cudart-llama-b13171-bin-ubuntu-cuda-12.8-x64.tar.gz",
+    "cudart-llama-b13171-bin-ubuntu-cuda-13.5-x64.tar.gz", "llama-b13171-bin-ubuntu-cuda-12.8-x64.tar.gz",
+    "llama-b13171-bin-ubuntu-cuda-13.5-x64.tar.gz", "llama-b13171-bin-ubuntu-cuda-13.5-arm64.tar.gz",
+    "llama-b13171-bin-ubuntu-rocm-10.0-x64.tar.gz", "llama-b13171-bin-ubuntu-vulkan-x64.tar.gz",
+    "llama-b13171-bin-ubuntu-x64.tar.gz",
+]
+
+
+def treffer(art, windows):
+    import re
+    return [sorted(n for n in ASSETS if re.search(m, n)) for m in download.muster(art, windows)]
+
+
+class Pakete(unittest.TestCase):
+    def test_linux_cuda_nimmt_ubuntu_cuda12_und_cudart(self):
+        self.assertEqual(treffer("cuda", False), [["llama-b13171-bin-ubuntu-cuda-12.8-x64.tar.gz"],
+                                                  ["cudart-llama-b13171-bin-ubuntu-cuda-12.8-x64.tar.gz"]])
+
+    def test_linux_rocm_nimmt_ubuntu_rocm(self):
+        self.assertEqual(treffer("rocm", False), [["llama-b13171-bin-ubuntu-rocm-10.0-x64.tar.gz"]])
+
+    def test_windows_unveraendert(self):
+        self.assertEqual(treffer("cuda", True), [["llama-b13171-bin-win-cuda-12.4-x64.zip"],
+                                                 ["cudart-llama-bin-win-cuda-12.4-x64.zip"]])
+        self.assertEqual(treffer("rocm", True), [["llama-b13171-bin-win-rocm-10.0-x64.zip"]])
+
+
+@unittest.skipIf(os.name == "nt", "nur Linux")
+class Mikrofon(unittest.TestCase):
+    def test_pactl_liste_monitor_am_ende(self):
+        aus = ("63\talsa_output.pci.monitor\tPipeWire\ts32le 2ch 48000Hz\tSUSPENDED\n"
+               "64\talsa_input.usb-RODE_PodMic\tPipeWire\ts16le 1ch 48000Hz\tRUNNING\n")
+        with mock.patch("subprocess.run", return_value=subprocess.CompletedProcess([], 0, aus, "")):
+            self.assertEqual(hoeren.mikrofone(), ["alsa_input.usb-RODE_PodMic", "alsa_output.pci.monitor"])
+
+    def test_ohne_pactl_leere_liste(self):
+        with mock.patch("subprocess.run", side_effect=FileNotFoundError):
+            self.assertEqual(hoeren.mikrofone(), [])
+
+    def test_eingang_pulse(self):
+        self.assertEqual(hoeren._eingang("alsa_input.x"), ["-f", "pulse", "-i", "alsa_input.x"])
+
+
+@unittest.skipIf(os.name == "nt", "nur Linux")
+class Speicher(unittest.TestCase):
+    def test_nvidia_smi_karte_mit_meistem_speicher(self):
+        aus = "512, 8192, 3\n20480, 32607, 87\n"
+        with mock.patch("subprocess.run", return_value=subprocess.CompletedProcess([], 0, aus, "")):
+            self.assertEqual(gpu._linux_lesen(), {"belegt_gb": 20.0, "gesamt_gb": 31.8, "auslastung": 87})
+
+    def test_rocm_smi_wenn_kein_nvidia(self):
+        roc = json.dumps({"card0": {"VRAM Total Memory (B)": str(32 * 2 ** 30),
+                                    "VRAM Total Used Memory (B)": str(21 * 2 ** 30), "GPU use (%)": "64"}})
+
+        def lauf(cmd, **kw):
+            if cmd[0] == "nvidia-smi":
+                raise FileNotFoundError
+            return subprocess.CompletedProcess(cmd, 0, roc, "")
+        with mock.patch("subprocess.run", side_effect=lauf):
+            self.assertEqual(gpu._linux_lesen(), {"belegt_gb": 21.0, "gesamt_gb": 32.0, "auslastung": 64})
+
+
+if __name__ == "__main__":
+    unittest.main()
