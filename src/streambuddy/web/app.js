@@ -117,7 +117,11 @@ async function statusHolen() {
   $('#stream-aus').hidden = !!z; $('#stream-an').hidden = !z;
   $('#st-cohost').className = 'punkt ' + (z ? 'gruen' : '');
   $('#st-cohost-txt').textContent = z ? 'Co-Host hört mit' : 'Co-Host wartet auf den Stream';
+  const ab = s.abgebrochen;
+  $('#fortsetzen-zeile').hidden = !ab;
+  if (ab) $('#fortsetzen-txt').textContent = `Abgebrochenen Stream${ab.titel ? ' „' + ab.titel + '“' : ''} fortsetzen (Streamzeit ${ab.streamzeit})`;
   if (z) {
+    $('#fortgesetzt').hidden = !z.fortgesetzt;
     $('#streamzeit').textContent = z.streamzeit;
     $('#stream-fehler').textContent = z.fehler || '';
     feed('#feed-transkript', z.transkript.map(e => `<div class="z"><small>${e.t ? zeit(e.t) : ''}</small>${esc(e.text)}</div>`));
@@ -155,6 +159,7 @@ setInterval(statusHolen, 1500);
 $('#stream-start').onclick = sicher(async () => {
   const d = { titel: $('#stream-titel').value };
   if ($('#test-datei').value.trim()) { d.test_datei = $('#test-datei').value.trim().replace(/^"|"$/g, ''); d.tempo = Number($('#test-tempo').value); }
+  if (!$('#fortsetzen-zeile').hidden) d.fortsetzen = $('#fortsetzen').checked;
   await api('/api/stream/start', d);
   statusHolen();
 });

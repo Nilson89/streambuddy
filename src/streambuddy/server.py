@@ -80,6 +80,7 @@ def status():
     s = sitzung.AKTIV
     return {"gpu": gpu.state(), "llm": llm.status(), "encoder": render.encoder_name() if render.encoder.cache_info().currsize else None,
             "sitzung": s.status() if s and not s.stop.is_set() else None, "jobs": jobs.liste(),
+            "abgebrochen": None if s and not s.stop.is_set() else sitzung.abgebrochen_info(),
             "whisper_da": _whisper_da(), "daten": str(config.DATA)}
 
 
@@ -126,7 +127,8 @@ def stream_start(d: dict = Body(default={})):
     datei = d.get("test_datei") or None
     if datei and not Path(datei).is_file():
         raise ValueError(f"Datei nicht gefunden: {datei}")
-    sitzung.AKTIV = sitzung.Sitzung(quelle_datei=datei, tempo=float(d.get("tempo", 1.0)), titel=d.get("titel", ""))
+    sitzung.AKTIV = sitzung.Sitzung(quelle_datei=datei, tempo=float(d.get("tempo", 1.0)), titel=d.get("titel", ""),
+                                    fortsetzen=bool(d.get("fortsetzen", True)))
     sitzung.AKTIV.starten()
     return sitzung.AKTIV.status()
 

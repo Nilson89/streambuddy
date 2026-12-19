@@ -21,6 +21,7 @@ import numpy as np
 from . import config, hoeren, llm, stimmen
 
 MAX_KONTEXT_ZEICHEN = 150_000   # ca. 45k Token Transkript im Prompt
+FORTSETZEN_SEK = 2 * 3600       # Ein Stream, der ohne Ende vor höchstens 2 h aufgehört hat, wird fortgesetzt
 
 SCHEMA = {"type": "object", "properties": {
     "art": {"type": "string", "enum": ["stream", "allgemein"]},
@@ -33,9 +34,61 @@ def hms(t: float) -> str:
     return f"{t // 3600}:{t % 3600 // 60:02d}:{t % 60:02d}"
 
 
+def _lesen(datei: Path) -> list[dict]:
+    """jsonl-Datei lesen; eine halb geschriebene letzte Zeile (Absturz beim Schreiben) wird übersprungen und aus
+    der Datei entfernt. Sonst hinge die nächste Zeile an der halben, und beide wären verloren."""
+    if not datei.exists():
+        return []
+    text = datei.read_text(encoding="utf-8", errors="replace")
+    out, kaputt = [], not text.endswith("\n")
+    for z in text.splitlines():
+        try:
+            out.append(json.loads(z))
+        except json.JSONDecodeError:
+            kaputt = True
+    if kaputt and text:
+        neu = datei.with_name(datei.name + ".neu")   # erst daneben schreiben, dann ersetzen
+        neu.write_text("".join(json.dumps(e, ensure_ascii=False) + "\n" for e in out), encoding="utf-8")
+        neu.replace(datei)
+    return out
+
+
+def abgebrochen(jetzt: float | None = None) -> Path | None:
+    """Ordner der letzten Live-Sitzung, die ohne Ende abgebrochen ist (Absturz, Neustart des PCs) und deren
+    letzte Zeile höchstens FORTSETZEN_SEK alt ist. Testläufe mit Aufnahme-Datei werden nie fortgesetzt."""
+    jetzt = jetzt or time.time()
+    for p in sorted(config.SITZUNGEN.glob("*/sitzung.json"), reverse=True):
+        try:
+            m = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if m.get("test"):
+            continue
+        if m.get("ende"):
+            return None          # die letzte Live-Sitzung wurde sauber beendet
+        zuletzt = max(f.stat().st_mtime for f in [p, *p.parent.glob("*.jsonl")])
+        return p.parent if jetzt - zuletzt <= FORTSETZEN_SEK else None
+    return None
+
+
+def abgebrochen_info() -> dict | None:
+    """Für die Oberfläche: Titel und Streamzeit der Sitzung, die beim nächsten Start fortgesetzt würde."""
+    o = abgebrochen()
+    if not o:
+        return None
+    try:
+        m = json.loads((o / "sitzung.json").read_text(encoding="utf-8"))
+        zuletzt = max(f.stat().st_mtime for f in [o / "sitzung.json", *o.glob("*.jsonl")])
+    except (OSError, json.JSONDecodeError):
+        return None
+    return {"id": o.name, "titel": m.get("titel") or "", "streamzeit": hms(zuletzt - float(m.get("start") or zuletzt))}
+
+
 class Sitzung:
-    def __init__(self, quelle_datei: str | None = None, tempo: float = 1.0, titel: str = ""):
-        self.id = time.strftime("%Y-%m-%d_%H-%M-%S")
+    def __init__(self, quelle_datei: str | None = None, tempo: float = 1.0, titel: str = "",
+                 fortsetzen: bool = True):
+        alt = abgebrochen() if fortsetzen and not quelle_datei else None
+        self.id = alt.name if alt else time.strftime("%Y-%m-%d_%H-%M-%S")
         self.ordner = config.SITZUNGEN / self.id
         (self.ordner / "audio").mkdir(parents=True, exist_ok=True)
         self.e = config.einstellungen()
@@ -52,7 +105,20 @@ class Sitzung:
         self.fehler = ""
         self.meta = {"id": self.id, "titel": titel, "start": self.t0, "ende": None, "aufnahme": quelle_datei,
                      "test": bool(quelle_datei)}
+        if alt:
+            self._fortsetzen()
         self._meta_speichern()
+
+    def _fortsetzen(self) -> None:
+        """Transkript, Chat und Antworten der abgebrochenen Sitzung wieder einlesen. Die Streamzeit läuft dort
+        weiter, wo sie aufgehört hat, plus die Zeit, die der Absturz gedauert hat."""
+        alt = json.loads((self.ordner / "sitzung.json").read_text(encoding="utf-8"))
+        self.transkript = _lesen(self.ordner / "transkript.jsonl")
+        self.chat = _lesen(self.ordner / "chat.jsonl")
+        self.antworten = _lesen(self.ordner / "antworten.jsonl")
+        self.t0 = float(alt.get("start") or self.t0)
+        self.meta.update(start=self.t0, titel=alt.get("titel") or self.meta["titel"],
+                         fortgesetzt=alt.get("fortgesetzt", 0) + 1)
 
     # ------------------------------------------------------------ Hilfen
     def jetzt(self) -> float:
@@ -94,6 +160,7 @@ class Sitzung:
     def status(self) -> dict:
         with self.lock:
             return {"id": self.id, "laeuft": not self.stop.is_set(), "streamzeit": hms(self.jetzt()),
+                    "fortgesetzt": self.meta.get("fortgesetzt", 0),
                     "fehler": self.fehler, "llm": llm.status()["zustand"],
                     "transkript": self.transkript[-8:], "chat": self.chat[-12:],
                     "antworten": self.antworten[-6:], "warteschlange": self.fragen.qsize()}
@@ -109,6 +176,9 @@ class Sitzung:
             self.fehler = "Kein Mikrofon eingestellt (Seite Co-Host). Der Co-Host hört nicht mit, beantwortet aber den Chat."
             self.stop.wait()
             return
+        # Die Quelle zählt ab ihrem Start. Nach dem Fortsetzen läuft die Streamzeit aber schon: ohne den Versatz
+        # stünden die neuen Zeilen wieder bei 0:00 im Transkript, vor denen von vor dem Absturz.
+        versatz = self.jetzt() if self.meta.get("fortgesetzt") else 0.0
         letzte = ""
         for t, pcm in quelle:
             if np.sqrt(np.mean(pcm ** 2)) < 0.003:   # Stille
@@ -122,7 +192,7 @@ class Sitzung:
                 if s["text"].lower() == letzte:
                     continue
                 letzte = s["text"].lower()
-                e = {"t": round(t + s["start"], 1), "text": s["text"]}
+                e = {"t": round(versatz + t + s["start"], 1), "text": s["text"]}
                 with self.lock:
                     self.transkript.append(e)
                 self._anhaengen("transkript.jsonl", e)
@@ -208,7 +278,7 @@ class Sitzung:
         self.fragen.put({"user": user, "frage": frage, "t": round(self.jetzt(), 1)})
 
     def _antworten(self) -> None:
-        nr = 0
+        nr = max([a.get("id", 0) for a in self.antworten] + [0])   # nach Fortsetzen weiterzählen
         while not self.stop.is_set():
             try:
                 f = self.fragen.get(timeout=1)
