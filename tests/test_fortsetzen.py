@@ -47,6 +47,14 @@ class Fortsetzen(unittest.TestCase):
         self.assertGreater(s.jetzt(), 4000)                               # Streamzeit läuft weiter
         self.assertEqual(json.loads((o / "sitzung.json").read_text())["fortgesetzt"], 1)
 
+    def test_halbe_zeile_wird_aus_der_datei_entfernt(self):
+        # sonst hängt die erste neue Zeile an der halben, und der Cutter scheitert später an der Datei
+        o = self.alte_sitzung()
+        s = sitzung.Sitzung()
+        s._anhaengen("transkript.jsonl", {"t": 4100.0, "text": "Weiter geht es."})
+        zeilen = [json.loads(z) for z in (o / "transkript.jsonl").read_text(encoding="utf-8").splitlines()]
+        self.assertEqual([z["t"] for z in zeilen], [10.0, 3000.0, 4100.0])
+
     def test_neue_zeilen_stehen_hinter_den_alten(self):
         # die Quelle zählt nach dem Neustart wieder ab 0; im Transkript muss es mit der Streamzeit weitergehen
         self.alte_sitzung()

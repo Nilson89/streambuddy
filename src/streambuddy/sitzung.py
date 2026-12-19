@@ -35,15 +35,21 @@ def hms(t: float) -> str:
 
 
 def _lesen(datei: Path) -> list[dict]:
-    """jsonl-Datei lesen; eine halb geschriebene letzte Zeile (Absturz beim Schreiben) wird übersprungen."""
+    """jsonl-Datei lesen; eine halb geschriebene letzte Zeile (Absturz beim Schreiben) wird übersprungen und aus
+    der Datei entfernt. Sonst hinge die nächste Zeile an der halben, und beide wären verloren."""
     if not datei.exists():
         return []
-    out = []
-    for z in datei.read_text(encoding="utf-8", errors="replace").splitlines():
+    text = datei.read_text(encoding="utf-8", errors="replace")
+    out, kaputt = [], not text.endswith("\n")
+    for z in text.splitlines():
         try:
             out.append(json.loads(z))
         except json.JSONDecodeError:
-            continue
+            kaputt = True
+    if kaputt and text:
+        neu = datei.with_name(datei.name + ".neu")   # erst daneben schreiben, dann ersetzen
+        neu.write_text("".join(json.dumps(e, ensure_ascii=False) + "\n" for e in out), encoding="utf-8")
+        neu.replace(datei)
     return out
 
 
