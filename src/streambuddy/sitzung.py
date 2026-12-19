@@ -157,6 +157,9 @@ class Sitzung:
             self.fehler = "Kein Mikrofon eingestellt (Seite Co-Host). Der Co-Host hört nicht mit, beantwortet aber den Chat."
             self.stop.wait()
             return
+        # Die Quelle zählt ab ihrem Start. Nach dem Fortsetzen läuft die Streamzeit aber schon: ohne den Versatz
+        # stünden die neuen Zeilen wieder bei 0:00 im Transkript, vor denen von vor dem Absturz.
+        versatz = self.jetzt() if self.meta.get("fortgesetzt") else 0.0
         letzte = ""
         for t, pcm in quelle:
             if np.sqrt(np.mean(pcm ** 2)) < 0.003:   # Stille
@@ -170,7 +173,7 @@ class Sitzung:
                 if s["text"].lower() == letzte:
                     continue
                 letzte = s["text"].lower()
-                e = {"t": round(t + s["start"], 1), "text": s["text"]}
+                e = {"t": round(versatz + t + s["start"], 1), "text": s["text"]}
                 with self.lock:
                     self.transkript.append(e)
                 self._anhaengen("transkript.jsonl", e)

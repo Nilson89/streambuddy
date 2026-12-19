@@ -47,6 +47,30 @@ class Fortsetzen(unittest.TestCase):
         self.assertGreater(s.jetzt(), 4000)                               # Streamzeit läuft weiter
         self.assertEqual(json.loads((o / "sitzung.json").read_text())["fortgesetzt"], 1)
 
+    def test_neue_zeilen_stehen_hinter_den_alten(self):
+        # die Quelle zählt nach dem Neustart wieder ab 0; im Transkript muss es mit der Streamzeit weitergehen
+        self.alte_sitzung()
+        s = sitzung.Sitzung()
+        s.e["cohost"]["mikrofon"] = "testmikro"
+        laut = sitzung.np.full(16000, 0.5, dtype=sitzung.np.float32)
+        with mock.patch.object(sitzung.hoeren, "mithoeren", return_value=iter([(0.0, laut)])), \
+                mock.patch.object(sitzung.hoeren, "transkribieren",
+                                  return_value=[{"start": 2.0, "ende": 4.0, "text": "Da bin ich wieder."}]):
+            s._mithoeren()
+        self.assertEqual(s.transkript[-1]["text"], "Da bin ich wieder.")
+        self.assertGreater(s.transkript[-1]["t"], 4000)
+        self.assertEqual([e["t"] for e in s.transkript], sorted(e["t"] for e in s.transkript))
+
+    def test_neue_sitzung_zaehlt_wie_bisher_ab_null(self):
+        s = sitzung.Sitzung()
+        s.e["cohost"]["mikrofon"] = "testmikro"
+        laut = sitzung.np.full(16000, 0.5, dtype=sitzung.np.float32)
+        with mock.patch.object(sitzung.hoeren, "mithoeren", return_value=iter([(0.0, laut)])), \
+                mock.patch.object(sitzung.hoeren, "transkribieren",
+                                  return_value=[{"start": 2.0, "ende": 4.0, "text": "Hallo."}]):
+            s._mithoeren()
+        self.assertEqual(s.transkript[-1]["t"], 2.0)
+
     def test_sauber_beendet_neue_sitzung(self):
         o = self.alte_sitzung(ende=time.time() - 600)
         self.assertNotEqual(sitzung.Sitzung().id, o.name)
