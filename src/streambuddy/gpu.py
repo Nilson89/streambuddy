@@ -79,6 +79,8 @@ def _linux_lesen() -> dict | None:
                            capture_output=True, text=True, timeout=10)
         karten = []
         for v in json.loads(r.stdout).values():
+            if not isinstance(v, dict) or "VRAM Total Memory (B)" not in v:
+                continue   # neben den Karten steht dort auch ein Eintrag "system"
             b = float(v.get("VRAM Total Used Memory (B)", 0))
             g = float(v.get("VRAM Total Memory (B)", 0))
             a = float(str(v.get("GPU use (%)", 0)).strip("%") or 0)

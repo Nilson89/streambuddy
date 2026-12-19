@@ -118,7 +118,8 @@ class Speicher(unittest.TestCase):
 
     def test_rocm_smi_wenn_kein_nvidia(self):
         roc = json.dumps({"card0": {"VRAM Total Memory (B)": str(32 * 2 ** 30),
-                                    "VRAM Total Used Memory (B)": str(21 * 2 ** 30), "GPU use (%)": "64"}})
+                                    "VRAM Total Used Memory (B)": str(21 * 2 ** 30), "GPU use (%)": "64"},
+                          "system": {"Driver version": "6.16.6"}})
 
         def lauf(cmd, **kw):
             if cmd[0] == "nvidia-smi":
