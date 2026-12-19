@@ -58,6 +58,24 @@ class Mikrofon(unittest.TestCase):
 
 
 @unittest.skipIf(os.name == "nt", "nur Linux")
+class Bibliotheken(unittest.TestCase):
+    def test_cudart_ordner_steht_im_pfad(self):
+        import tempfile
+        from pathlib import Path
+        from streambuddy import config, llm
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            for f in ("llama-b13171/llama-server", "llama-b13171/libggml-cuda.so",
+                      "cudart-llama-b13171-bin-ubuntu-cuda-12.8-x64/libcudart.so.12"):
+                (d / f).parent.mkdir(parents=True, exist_ok=True)
+                (d / f).write_bytes(b"")
+            with mock.patch.object(config, "LLAMA", d):
+                pfad = llm._env()["LD_LIBRARY_PATH"].split(os.pathsep)
+        self.assertIn(str(d / "llama-b13171"), pfad)
+        self.assertIn(str(d / "cudart-llama-b13171-bin-ubuntu-cuda-12.8-x64"), pfad)
+
+
+@unittest.skipIf(os.name == "nt", "nur Linux")
 class Speicher(unittest.TestCase):
     def test_nvidia_smi_karte_mit_meistem_speicher(self):
         aus = "512, 8192, 3\n20480, 32607, 87\n"
