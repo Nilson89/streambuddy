@@ -46,12 +46,21 @@ def lautheit(pcm: np.ndarray) -> np.ndarray:
     return (db - np.median(db)) / (np.std(db) + 1e-6)
 
 
-def chat_laden(sitzung: Path | None, aufnahme: Path) -> list[tuple[float, str, str]]:
+def aufnahme_start(aufnahme: Path, dauer: float) -> float:
+    """Zeitpunkt, an dem OBS die Aufnahme angelegt hat. Windows merkt sich das (getctime). Unter Linux ist getctime
+    die letzte Änderung der Datei, also das Ende der Aufnahme. Dort: letzte Änderung minus Länge der Aufnahme.
+    Das stimmt, solange die Datei nach dem Ende der Aufnahme nicht mehr geändert wurde."""
+    if os.name == "nt":
+        return os.path.getctime(aufnahme)
+    return os.path.getmtime(aufnahme) - dauer
+
+
+def chat_laden(sitzung: Path | None, aufnahme: Path, dauer: float = 0.0) -> list[tuple[float, str, str]]:
     if not sitzung or not (sitzung / "chat.jsonl").exists():
         return []
     meta = json.loads((sitzung / "sitzung.json").read_text(encoding="utf-8"))
     # Chatzeit zählt ab Sitzungsstart, die Aufnahme ab ihrem Anlegen durch OBS
-    versatz = meta["start"] - os.path.getctime(aufnahme) if not meta.get("test") else 0.0
+    versatz = meta["start"] - aufnahme_start(aufnahme, dauer) if not meta.get("test") else 0.0
     out = []
     for z in (sitzung / "chat.jsonl").read_text(encoding="utf-8").splitlines():
         if z.strip():
@@ -201,7 +210,7 @@ def ausfuehren(aufnahme: Path, sitzung: Path | None, ziel: Path,
     del pcm
     (ziel / "transkript.json").write_text(json.dumps(seg, ensure_ascii=False, indent=1), encoding="utf-8")
 
-    chat = chat_laden(sitzung, aufnahme)
+    chat = chat_laden(sitzung, aufnahme, dauer)
     zl = zeitleiste(seg, z, chat, dauer)
     kand = []
     bl = bloecke(zl)

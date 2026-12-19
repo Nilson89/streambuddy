@@ -76,6 +76,40 @@ class Bibliotheken(unittest.TestCase):
 
 
 @unittest.skipIf(os.name == "nt", "nur Linux")
+class AufnahmeStart(unittest.TestCase):
+    def test_start_ist_ende_minus_laenge(self):
+        # Linux kennt kein Anlegedatum: getctime ist dort das Ende der Aufnahme, der Chat läge um ihre Länge daneben
+        import tempfile
+        import time
+        from pathlib import Path
+        from streambuddy import cutter
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "aufnahme.mkv"
+            f.write_bytes(b"x")
+            ende = time.time() - 100
+            os.utime(f, (ende, ende))
+            self.assertAlmostEqual(cutter.aufnahme_start(f, 3600.0), ende - 3600.0, delta=1.0)
+
+    def test_chat_landet_an_der_richtigen_stelle(self):
+        import tempfile
+        import time
+        from pathlib import Path
+        from streambuddy import cutter
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            f = d / "aufnahme.mkv"
+            f.write_bytes(b"x")
+            ende = time.time() - 100
+            os.utime(f, (ende, ende))
+            # Stream 30 s nach der Aufnahme gestartet, Nachricht 600 s nach Streamstart: in der Aufnahme bei 630 s
+            (d / "sitzung.json").write_text(json.dumps({"start": ende - 3600.0 + 30.0, "test": False}))
+            (d / "chat.jsonl").write_text(json.dumps({"t": 600.0, "user": "pixelwelt", "msg": "LUL"}) + "\n")
+            t, user, _ = cutter.chat_laden(d, f, 3600.0)[0]
+            self.assertAlmostEqual(t, 630.0, delta=1.0)
+            self.assertEqual(user, "pixelwelt")
+
+
+@unittest.skipIf(os.name == "nt", "nur Linux")
 class Speicher(unittest.TestCase):
     def test_nvidia_smi_karte_mit_meistem_speicher(self):
         aus = "512, 8192, 3\n20480, 32607, 87\n"
