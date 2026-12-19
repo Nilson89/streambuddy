@@ -22,6 +22,14 @@ _asr = None
 _lock = threading.Lock()
 
 
+def _ohne_encoder_karten(modul, args, kwargs):
+    """Für Wort-Zeitstempel lässt transformers alle Attention-Karten ausgeben, auch die des Encoders. Gebraucht
+    werden nur die des Decoders. Die des Encoders sind 32 Schichten x 20 Köpfe x 1500 x 1500 Werte je 30 Sekunden
+    Ton (2,7 GB) und bleiben bis zum Ende im Grafikspeicher: 8 GB für einen Ausschnitt von 36 Sekunden."""
+    kwargs["output_attentions"] = False
+    return args, kwargs
+
+
 def _modell():
     global _asr
     if _asr is None:
@@ -29,6 +37,7 @@ def _modell():
         from transformers import pipeline
 
         _asr = pipeline("automatic-speech-recognition", model=config.WHISPER, dtype=torch.float16, device="cuda:0")
+        _asr.model.get_encoder().register_forward_pre_hook(_ohne_encoder_karten, with_kwargs=True)
     return _asr
 
 
