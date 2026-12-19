@@ -67,6 +67,11 @@ def gemma(wahl: str | None = None) -> None:
         p = Path(hf_hub_download(m["repo"], datei, local_dir=config.MODELS / ".hf"))
         p.replace(ziel)
     shutil.rmtree(config.MODELS / ".hf", ignore_errors=True)
+    alt = sorted(config.MODELS.glob("*gemma-3-27b*.gguf"))
+    if alt:
+        gb = sum(p.stat().st_size for p in alt) / 1e9
+        print(f"  Hinweis: Gemma 3 wird nicht mehr gebraucht. Diese Dateien kannst du löschen ({gb:.0f} GB): "
+              + ", ".join(p.name for p in alt))
 
 
 def whisper() -> None:
