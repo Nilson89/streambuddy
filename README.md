@@ -28,8 +28,11 @@ Danach startest du StreamBuddy mit `streambuddy.cmd` im Zielordner. Die Oberflä
 
 ## Installation (Linux)
 
-Getestet auf CachyOS (Arch) mit einer NVIDIA RTX 5090, Treiber 620. Für AMD lädt das Skript PyTorch mit ROCm 7.2
-und llama.cpp für ROCm; das habe ich nicht auf einer AMD-Karte unter Linux getestet.
+Getestet auf CachyOS (Arch) mit einer NVIDIA RTX 5090, Treiber 620: Installation, Co-Host und Cutter.
+
+AMD unter Linux ist nicht getestet. Das Skript lädt dafür PyTorch mit ROCm 7.2 und llama.cpp für ROCm. Anders als das
+CUDA-Paket bringt das ROCm-Paket von llama.cpp seine Bibliotheken nicht mit: Es braucht `libamdhip64.so.7`,
+`libhipblas.so.3` und `librocblas.so.5` aus einer ROCm-Installation des Systems.
 
 Vorher über den Paketmanager installieren: `git`, `ffmpeg`, [uv](https://docs.astral.sh/uv/) und für das Mikrofon
 PulseAudio oder PipeWire mit `pactl` (bei den meisten Desktops schon da). Ein CUDA Toolkit braucht es nicht, nur den
@@ -43,11 +46,14 @@ bash install.sh
 Das Skript erkennt die Karte über `nvidia-smi` bzw. `rocminfo`, holt StreamBuddy nach `~/streambuddy` (anderer Ordner:
 `STREAMBUDDY_DIR=...`), richtet Python 3.12 mit PyTorch ein und lädt llama.cpp und die Modelle (ca. 20 GB). Gestartet
 wird mit `./streambuddy.sh` im Zielordner, die Oberfläche liegt unter http://127.0.0.1:7870. **Update:** `install.sh`
-noch einmal starten, der Ordner `data` bleibt.
+noch einmal starten (die heruntergeladene oder die im Zielordner), der Ordner `data` bleibt.
 
 Mikrofon: Auf der Seite Co-Host stehen die Quellen aus `pactl list short sources`. Die Einträge mit `.monitor` am Ende
 sind der Ton, der gerade abgespielt wird (zum Beispiel ein Discord-Call), nicht ein Mikrofon. Mit „netzwerk“ kommt der
 Ton wie unter Windows per RTMP aus OBS.
+
+Schrift der Shorts: Voreingestellt ist Arial Black, die es unter Linux meist nicht gibt. Dann nimmt ffmpeg eine
+Ersatzschrift. Unter Cutter → Schrift kannst du eine installierte eintragen (`fc-list : family` zeigt sie).
 
 ## So richtest du es ein
 

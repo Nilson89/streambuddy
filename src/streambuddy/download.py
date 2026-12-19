@@ -4,6 +4,8 @@
 - Gemma 3 27B QAT 4 Bit von ggml-org (Gemma Terms of Use), versteht Text und Bilder
 - Whisper large-v3-turbo von OpenAI (MIT) für die Spracherkennung
 - eine deutsche Piper-Stimme (Thorsten, CC0), weitere lädt die Oberfläche bei Bedarf
+
+Unter Linux kommt statt des Windows-Pakets das llama.cpp-Paket für Ubuntu (tar.gz).
 """
 from __future__ import annotations
 
