@@ -109,7 +109,8 @@ async function statusHolen() {
   }
   const llm = s.llm.zustand;
   $('#st-llm').className = 'punkt ' + (llm === 'bereit' ? 'gruen' : llm === 'startet' ? 'gelb' : 'rot');
-  $('#st-llm-txt').textContent = { bereit: `Gemma bereit (${s.llm.backend})`, startet: 'Gemma lädt …', aus: 'Gemma aus', fehlt: 'Gemma fehlt', fehler: 'Gemma: Fehler' }[llm] || llm;
+  const gm = s.llm.modell ? `Gemma 4 ${s.llm.modell.toUpperCase()}` : 'Gemma';
+  $('#st-llm-txt').textContent = { bereit: `${gm} bereit (${s.llm.backend})`, startet: `${gm} lädt …`, aus: 'Gemma aus', fehlt: 'Gemma fehlt', fehler: 'Gemma: Fehler' }[llm] || llm;
   if (s.llm.fehler) $('#st-llm-txt').title = s.llm.fehler;
   $('#st-enc').className = 'punkt ' + (s.encoder ? 'gruen' : 'gelb');
   $('#st-enc-txt').textContent = s.encoder ? `Encoder ${s.encoder}` : 'Encoder wird geprüft …';

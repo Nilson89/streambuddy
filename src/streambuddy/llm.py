@@ -84,7 +84,8 @@ def starten(kontext: int | None = None) -> None:
         _status["zustand"] = "bereit"
         return
     exe = _exe()
-    gemma, mmproj = config.gemma_pfade()
+    wahl = config.gemma_wahl()
+    gemma, mmproj = config.gemma_pfade(wahl)
     if not exe or not gemma.exists():
         _status.update(zustand="fehlt", fehler="llama.cpp oder Gemma fehlt. install.bat noch einmal starten.")
         raise RuntimeError(_status["fehler"])
@@ -97,7 +98,7 @@ def starten(kontext: int | None = None) -> None:
            # Gigabytes und machte Antworten im Test bis zu 20 s langsamer. Der Cache auf der Karte bleibt aktiv.
            "--cache-ram", "0", "--ctx-checkpoints", "0"]
     log = open(config.DATA / "llama-server.log", "w", encoding="utf-8", errors="replace")
-    _status.update(zustand="startet", fehler="")
+    _status.update(zustand="startet", fehler="", modell=wahl)
     _proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, env=_env(), cwd=str(exe.parent),
                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     for _ in range(300):
