@@ -30,7 +30,7 @@ echo  =============================================
 echo   StreamBuddy Installation
 echo  =============================================
 echo.
-echo  Benoetigt: Grafikkarte mit 32 GB Grafikspeicher, 32 GB RAM,
+echo  Benoetigt: Grafikkarte mit 32 GB Grafikspeicher (ab 16 GB mit dem kleineren Modell), 32 GB RAM,
 echo  etwa 25 GB freien Speicher und eine Internetverbindung.
 echo  Ordner: %CD%
 echo.
@@ -52,7 +52,7 @@ if "%TORCH%"=="none" (
     goto :fail
 )
 echo  Grafikkarte: %GPUNAME%
-if not "%GPUGB%"=="0" if %GPUGB% LSS 30 echo  [WARNUNG] Die Karte hat nur %GPUGB% GB Grafikspeicher. StreamBuddy braucht 32 GB fuer Gemma 27B mit langem Kontext.
+if not "%GPUGB%"=="0" if %GPUGB% LSS 30 echo  [HINWEIS] Die Karte hat %GPUGB% GB Grafikspeicher. StreamBuddy nimmt darauf Gemma 4 12B, das 31B braucht 32 GB.
 
 rem --- Python-Umgebung ----------------------------------------------
 echo.

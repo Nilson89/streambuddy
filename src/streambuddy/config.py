@@ -76,7 +76,7 @@ STANDARD = {
         "streamer": "dem Streamer",
         "sprache": "de",                 # Sprache von Whisper und den Antworten: de, en
         "kontext": 65536,                # Token für Gemma (64k: 31B ca. 25 GB, 12B ca. 9 GB Grafikspeicher)
-        "modell": "auto",                # Gemma 4: auto (nach Grafikspeicher), 31b (ab 32 GB), 12b (ab 12 GB)
+        "modell": "auto",                # Gemma 4: auto (nach Grafikspeicher), 31b (ab 32 GB), 12b (ab 16 GB)
         "aufnahme_ordner": "",           # OBS-Aufnahmeordner, daraus nimmt der Cutter nach dem Stream die Aufnahme
     },
     "cohost": {
