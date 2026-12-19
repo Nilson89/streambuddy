@@ -1,4 +1,4 @@
-"""Gemma 3 27B über llama-server (llama.cpp), ein Prozess für Co-Host und Cutter.
+"""Gemma 4 über llama-server (llama.cpp), ein Prozess für Co-Host und Cutter.
 
 Bei AMD läuft llama.cpp über ROCm/HIP. Vulkan ist absichtlich nicht vorgesehen: Mit großem Kontext
 stürzte der Treiber im Test ab. Die HIP-Bibliotheken kommen aus dem PyTorch-Paket der venv
@@ -53,7 +53,7 @@ def backend() -> str:
 def status() -> dict:
     s = dict(_status)
     s["backend"] = backend()
-    s["modell_da"] = config.GEMMA.exists()
+    s["modell_da"] = config.gemma_pfade()[0].exists()
     return s
 
 
@@ -65,6 +65,18 @@ def laeuft() -> bool:
         return False
 
 
+def _startfehler(log: Path, modell: str) -> str:
+    """Fehlertext, wenn llama-server beim Start abbricht. Zu wenig Grafikspeicher bekommt einen eigenen Hinweis."""
+    try:
+        text = log.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        text = ""
+    if "out of memory" in text or "unable to allocate" in text:
+        return (f"Zu wenig Grafikspeicher für {modell}. In den Einstellungen das Modell auf 12B oder auto stellen "
+                "und andere Programme schließen, die die Grafikkarte belegen.")
+    return "llama-server ist beim Start beendet worden, siehe data/llama-server.log"
+
+
 def starten(kontext: int | None = None) -> None:
     """Startet llama-server, falls er noch nicht läuft. Blockiert, bis das Modell geladen ist."""
     global _proc
@@ -72,23 +84,27 @@ def starten(kontext: int | None = None) -> None:
         _status["zustand"] = "bereit"
         return
     exe = _exe()
-    if not exe or not config.GEMMA.exists():
+    wahl = config.gemma_wahl()
+    gemma, mmproj = config.gemma_pfade(wahl)
+    if not exe or not gemma.exists():
         _status.update(zustand="fehlt", fehler="llama.cpp oder Gemma fehlt. install.bat noch einmal starten.")
         raise RuntimeError(_status["fehler"])
     kontext = kontext or int(config.einstellungen()["allgemein"]["kontext"])
     dev = {"ROCm": ["--device", "ROCm0"], "CUDA": ["--device", "CUDA0"]}.get(backend(), [])
-    cmd = [str(exe), *dev, "-ngl", "99", "-m", str(config.GEMMA), "--mmproj", str(config.GEMMA_MMPROJ),
+    # Gemma 4 denkt auf Wunsch vor der Antwort; für eine Antwort, die vorgelesen wird, ist das aus
+    cmd = [str(exe), *dev, "-ngl", "99", "-m", str(gemma), "--mmproj", str(mmproj), "--reasoning", "off",
            "-c", str(kontext), "-np", "1", "--host", "127.0.0.1", "--port", str(PORT), "--no-webui",
            # Kein Prompt-Cache im Arbeitsspeicher und keine SWA-Zwischenstände: Beides kopierte vor jeder Anfrage
            # Gigabytes und machte Antworten im Test bis zu 20 s langsamer. Der Cache auf der Karte bleibt aktiv.
            "--cache-ram", "0", "--ctx-checkpoints", "0"]
     log = open(config.DATA / "llama-server.log", "w", encoding="utf-8", errors="replace")
-    _status.update(zustand="startet", fehler="")
+    _status.update(zustand="startet", fehler="", modell=wahl)
     _proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, env=_env(), cwd=str(exe.parent),
                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     for _ in range(300):
         if _proc.poll() is not None:
-            _status.update(zustand="fehler", fehler="llama-server ist beim Start beendet worden, siehe data/llama-server.log")
+            log.close()
+            _status.update(zustand="fehler", fehler=_startfehler(config.DATA / "llama-server.log", gemma.name))
             raise RuntimeError(_status["fehler"])
         if laeuft():
             _status["zustand"] = "bereit"
@@ -110,13 +126,14 @@ def stoppen() -> None:
     _status["zustand"] = "aus"
 
 
-def fragen(content, max_tokens: int = 400, schema: dict | None = None, temperatur: float = 0.3,
+def fragen(content, max_tokens: int = 400, schema: dict | None = None, temperatur: float = 1.0,
            timeout: int = 600) -> tuple[str, dict]:
-    """Eine Anfrage an Gemma. content: Text oder Liste mit Text- und Bildteilen (OpenAI-Format)."""
+    """Eine Anfrage an Gemma. content: Text oder Liste mit Text- und Bildteilen (OpenAI-Format).
+    Sampling nach Googles Modellkarte für Gemma 4: temperature 1.0, top_p 0.95, top_k 64."""
     if not laeuft():
         starten()
     body = {"messages": [{"role": "user", "content": content}], "max_tokens": max_tokens,
-            "temperature": temperatur, "cache_prompt": True}
+            "temperature": temperatur, "top_p": 0.95, "top_k": 64, "cache_prompt": True}
     if schema:
         body["response_format"] = {"type": "json_schema", "json_schema": {"name": "antwort", "schema": schema}}
     req = urllib.request.Request(URL + "/v1/chat/completions", json.dumps(body).encode(),

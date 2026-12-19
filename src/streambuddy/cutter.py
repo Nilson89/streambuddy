@@ -136,11 +136,12 @@ def frames(video: Path, zeiten: list[float], breite: int = 640) -> list[str]:
 
 def bild_check(video: Path, k: dict) -> dict:
     a, e = k["a"], k["e"]
-    content = [{"type": "text", "text": f"Drei Bilder aus einem Stream-Ausschnitt. Geplanter Titel: \"{k['titel']}\". "
-                f"Bewerte, wie sehenswert der Ausschnitt als Hochkant-Short optisch ist (1 bis 10), und beschreibe "
-                f"in einem Satz, was zu sehen ist."}]
-    for b in frames(video, [a + (e - a) * x for x in (0.15, 0.5, 0.85)]):
-        content.append({"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + b}})
+    # Gemma 4 will die Bilder vor dem Text (Modellkarte von Google, Abschnitt "Modality order")
+    content = [{"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + b}}
+               for b in frames(video, [a + (e - a) * x for x in (0.15, 0.5, 0.85)])]
+    content.append({"type": "text", "text": f"Drei Bilder aus einem Stream-Ausschnitt. Geplanter Titel: \"{k['titel']}\". "
+                    f"Bewerte, wie sehenswert der Ausschnitt als Hochkant-Short optisch ist (1 bis 10), und beschreibe "
+                    f"in einem Satz, was zu sehen ist."})
     d, _ = llm.json_fragen(content, SCHEMA_BILD, max_tokens=200)
     return d
 

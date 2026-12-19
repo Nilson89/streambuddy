@@ -9,6 +9,7 @@ import json
 import os
 import sys
 import threading
+import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -22,9 +23,47 @@ SITZUNGEN = DATA / "sitzungen"    # je Stream ein Ordner: Transkript, Chat, Antw
 JOBS = DATA / "jobs"
 PYTHON = Path(sys.executable)
 
-# Gemma 3 27B (QAT, 4 Bit) versteht Text und Bilder. Lizenz: Gemma Terms of Use
-GEMMA = MODELS / "gemma-3-27b-it-qat-Q4_0.gguf"
-GEMMA_MMPROJ = MODELS / "mmproj-gemma-3-27b-f16.gguf"
+# Gemma 4 (QAT, 4 Bit) versteht Text und Bilder. Lizenz: Apache 2.0.
+# Welche Größe, hängt vom Grafikspeicher ab (Einstellung allgemein.modell, "auto" wählt nach der Karte).
+# Gemessen mit dem Prompt des Co-Hosts auf einem 92-Minuten-Stream (16 Fragen mit Antwort im Stream, 5 Durchläufe):
+#   31B: 15 von 16 richtig, 25 GB mit 64k Kontext    12B: 12 von 16, 9 GB    Gemma 3 27B: 6 von 16, 22 GB
+GEMMA_MODELLE = {
+    "31b": {"repo": "google/gemma-4-31B-it-qat-q4_0-gguf", "datei": "gemma-4-31B_q4_0-it.gguf",
+            "mmproj": "gemma-4-31B-it-mmproj.gguf", "ab_gb": 30},
+    "12b": {"repo": "google/gemma-4-12B-it-qat-q4_0-gguf", "datei": "gemma-4-12b-it-qat-q4_0.gguf",
+            "mmproj": "mmproj-gemma-4-12b-it-qat-q4_0.gguf", "ab_gb": 0},
+}
+
+
+_karte = {"gb": None, "wieder": 0.0}   # Grafikspeicher der Karte, einmal pro Programmlauf gefragt
+
+
+def _grafikspeicher() -> float:
+    """Grafikspeicher der Karte in GB. Die Abfrage startet einen eigenen Python-Prozess mit PyTorch (knapp eine
+    Sekunde), und die Oberfläche fragt den Status alle 1,5 Sekunden ab. Darum nur einmal fragen. Scheitert die
+    Abfrage, gibt es frühestens nach 30 Sekunden einen neuen Versuch."""
+    if _karte["gb"] is None and time.time() >= _karte["wieder"]:
+        try:
+            from . import geraet
+            _karte["gb"] = float((geraet.choose(geraet.list_devices()) or {}).get("gb", 0))
+        except Exception:
+            _karte["wieder"] = time.time() + 30
+    return _karte["gb"] or 0.0
+
+
+def gemma_wahl(gb: float | None = None) -> str:
+    """Modellgröße laut Einstellung; bei "auto" die größte, die auf die Karte passt."""
+    w = einstellungen()["allgemein"].get("modell", "auto")
+    if w in GEMMA_MODELLE:
+        return w
+    if gb is None:
+        gb = _grafikspeicher()
+    return next(k for k, m in GEMMA_MODELLE.items() if gb >= m["ab_gb"])
+
+
+def gemma_pfade(wahl: str | None = None) -> tuple[Path, Path]:
+    m = GEMMA_MODELLE[wahl or gemma_wahl()]
+    return MODELS / m["datei"], MODELS / m["mmproj"]
 WHISPER = "openai/whisper-large-v3-turbo"   # MIT, landet im HF-Cache
 
 STANDARD_PERSONA = (
@@ -36,7 +75,8 @@ STANDARD = {
     "allgemein": {
         "streamer": "dem Streamer",
         "sprache": "de",                 # Sprache von Whisper und den Antworten: de, en
-        "kontext": 65536,                # Token für Gemma (64k = ca. 21 GB Grafikspeicher)
+        "kontext": 65536,                # Token für Gemma (64k: 31B ca. 25 GB, 12B ca. 9 GB Grafikspeicher)
+        "modell": "auto",                # Gemma 4: auto (nach Grafikspeicher), 31b (ab 32 GB), 12b (ab 16 GB)
         "aufnahme_ordner": "",           # OBS-Aufnahmeordner, daraus nimmt der Cutter nach dem Stream die Aufnahme
     },
     "cohost": {
