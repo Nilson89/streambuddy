@@ -34,6 +34,33 @@ class Modellwahl(unittest.TestCase):
             self.assertIn("gemma-4", m["repo"])
 
 
+class KarteNurEinmalFragen(unittest.TestCase):
+    def test_auto_fragt_die_karte_einmal(self):
+        # die Oberfläche ruft den Status alle 1,5 s ab; jede Abfrage der Karte ist ein eigener Python-Prozess
+        from streambuddy import geraet
+        e = config.einstellungen()
+        e["allgemein"]["modell"] = "auto"
+        karten = {"hip": False, "geraete": [{"index": 0, "name": "Testkarte", "gb": 15.9, "integriert": False}]}
+        with mock.patch.object(config, "einstellungen", return_value=e), \
+                mock.patch.dict(config._karte, {"gb": None, "wieder": 0.0}), \
+                mock.patch.object(geraet, "list_devices", return_value=karten) as fragen:
+            self.assertEqual([config.gemma_wahl() for _ in range(5)], ["12b"] * 5)
+            self.assertEqual(fragen.call_count, 1)
+
+    def test_gescheiterte_abfrage_wartet_30_sekunden(self):
+        from streambuddy import geraet
+        e = config.einstellungen()
+        e["allgemein"]["modell"] = "auto"
+        gut = {"hip": False, "geraete": [{"index": 0, "name": "Testkarte", "gb": 31.8, "integriert": False}]}
+        with mock.patch.object(config, "einstellungen", return_value=e), \
+                mock.patch.dict(config._karte, {"gb": None, "wieder": 0.0}), \
+                mock.patch.object(geraet, "list_devices", side_effect=[RuntimeError("Treiber"), gut]) as fragen:
+            self.assertEqual([config.gemma_wahl() for _ in range(3)], ["12b"] * 3)
+            self.assertEqual(fragen.call_count, 1)             # nicht bei jedem Statusabruf neu
+            config._karte["wieder"] = 0.0                      # 30 Sekunden später
+            self.assertEqual(config.gemma_wahl(), "31b")
+
+
 class Startfehler(unittest.TestCase):
     def fehler(self, log_text):
         import tempfile

@@ -9,6 +9,7 @@ import json
 import os
 import sys
 import threading
+import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -34,17 +35,29 @@ GEMMA_MODELLE = {
 }
 
 
+_karte = {"gb": None, "wieder": 0.0}   # Grafikspeicher der Karte, einmal pro Programmlauf gefragt
+
+
+def _grafikspeicher() -> float:
+    """Grafikspeicher der Karte in GB. Die Abfrage startet einen eigenen Python-Prozess mit PyTorch (knapp eine
+    Sekunde), und die Oberfläche fragt den Status alle 1,5 Sekunden ab. Darum nur einmal fragen. Scheitert die
+    Abfrage, gibt es frühestens nach 30 Sekunden einen neuen Versuch."""
+    if _karte["gb"] is None and time.time() >= _karte["wieder"]:
+        try:
+            from . import geraet
+            _karte["gb"] = float((geraet.choose(geraet.list_devices()) or {}).get("gb", 0))
+        except Exception:
+            _karte["wieder"] = time.time() + 30
+    return _karte["gb"] or 0.0
+
+
 def gemma_wahl(gb: float | None = None) -> str:
     """Modellgröße laut Einstellung; bei "auto" die größte, die auf die Karte passt."""
     w = einstellungen()["allgemein"].get("modell", "auto")
     if w in GEMMA_MODELLE:
         return w
     if gb is None:
-        try:
-            from . import geraet
-            gb = (geraet.choose(geraet.list_devices()) or {}).get("gb", 0)
-        except Exception:
-            gb = 0
+        gb = _grafikspeicher()
     return next(k for k, m in GEMMA_MODELLE.items() if gb >= m["ab_gb"])
 
 
