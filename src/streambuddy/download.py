@@ -1,7 +1,7 @@
 """Lädt Programme und Modelle (einmalig, etwa 20 GB). Aufruf: python -m streambuddy.download rocm|cuda
 
 - llama.cpp (MIT) als fertiges Windows-Paket von GitHub, passend zur Grafikkarte
-- Gemma 3 27B QAT 4 Bit von ggml-org (Gemma Terms of Use), versteht Text und Bilder
+- Gemma 4 QAT 4 Bit von Google (Apache 2.0), versteht Text und Bilder: 31B ab 32 GB Grafikspeicher, sonst 12B
 - Whisper large-v3-turbo von OpenAI (MIT) für die Spracherkennung
 - eine deutsche Piper-Stimme (Thorsten, CC0), weitere lädt die Oberfläche bei Bedarf
 """
@@ -18,8 +18,6 @@ from pathlib import Path
 from . import config, stimmen
 
 LLAMA_TAG = "b13171"   # getestet mit der Radeon AI PRO R9700
-GEMMA_REPO = "ggml-org/gemma-3-27b-it-qat-GGUF"
-GEMMA_DATEIEN = [("gemma-3-27b-it-qat-Q4_0.gguf", config.GEMMA), ("mmproj-model-f16-27B.gguf", config.GEMMA_MMPROJ)]
 
 
 def _laden(url: str, ziel: Path) -> None:
@@ -55,15 +53,18 @@ def llama(art: str) -> None:
     marker.write_text(f"{LLAMA_TAG}-{art}")
 
 
-def gemma() -> None:
+def gemma(wahl: str | None = None) -> None:
     from huggingface_hub import hf_hub_download
 
-    for datei, ziel in GEMMA_DATEIEN:
+    wahl = wahl or config.gemma_wahl()
+    m = config.GEMMA_MODELLE[wahl]
+    print(f"- Gemma 4 {wahl.upper()} (von {m['repo']})")
+    for datei in (m["datei"], m["mmproj"]):
+        ziel = config.MODELS / datei
         if ziel.exists():
-            print(f"- {ziel.name} ist schon da")
+            print(f"  {datei} ist schon da")
             continue
-        print(f"- {ziel.name} (von {GEMMA_REPO})")
-        p = Path(hf_hub_download(GEMMA_REPO, datei, local_dir=config.MODELS / ".hf"))
+        p = Path(hf_hub_download(m["repo"], datei, local_dir=config.MODELS / ".hf"))
         p.replace(ziel)
     shutil.rmtree(config.MODELS / ".hf", ignore_errors=True)
 

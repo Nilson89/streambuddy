@@ -70,7 +70,7 @@ def main() -> int:
         print("  [WARNUNG] PyTorch sieht keine Grafikkarte. Treiber pruefen; ohne Karte laeuft StreamBuddy nicht.")
         return 1
     if best["integriert"]:
-        print("  [WARNUNG] Nur Prozessorgrafik gefunden. StreamBuddy braucht eine Grafikkarte mit 32 GB.")
+        print("  [WARNUNG] Nur Prozessorgrafik gefunden. StreamBuddy braucht eine Grafikkarte mit mindestens 12 GB (32 GB für Gemma 4 31B).")
         return 1
     print(f"  StreamBuddy rechnet auf: {best['name']}")
     return 0
