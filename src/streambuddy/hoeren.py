@@ -63,11 +63,27 @@ def _sauber(seg: list[dict]) -> list[dict]:
 
 
 def transkribieren(pcm: np.ndarray, woerter: bool = False, batch: int = 8) -> list[dict]:
-    """Liefert Abschnitte (oder mit woerter=True einzelne Wörter) mit start, ende, text in Sekunden."""
-    with _lock, sperre.KARTE:
-        out = _modell()({"raw": pcm, "sampling_rate": SR}, return_timestamps="word" if woerter else True,
-                        chunk_length_s=30, batch_size=batch,
-                        generate_kwargs={"language": _sprache(), "task": "transcribe"})
+    """Liefert Abschnitte (oder mit woerter=True einzelne Wörter) mit start, ende, text in Sekunden.
+    Reicht der Grafikspeicher nicht, läuft es mit halb so vielen Blöcken auf einmal noch einmal. Das dauert länger,
+    und Whisper hört dabei einzelne Stellen anders (gemessen: 1 bis 2 von 129 Abschnitten). Danach gibt PyTorch den
+    Speicher wieder frei, den es sonst für später behält: Gemma und der Video-Encoder brauchen ihn."""
+    import torch
+
+    while True:
+        try:
+            with _lock, sperre.KARTE:
+                out = _modell()({"raw": pcm, "sampling_rate": SR}, return_timestamps="word" if woerter else True,
+                                chunk_length_s=30, batch_size=batch,
+                                generate_kwargs={"language": _sprache(), "task": "transcribe"})
+            break
+        except torch.cuda.OutOfMemoryError:
+            if batch <= 1:
+                raise RuntimeError("Zu wenig freier Grafikspeicher für die Spracherkennung (Whisper). Andere Programme "
+                                   "schließen, die die Grafikkarte belegen, oder den Kontext für Gemma kleiner "
+                                   "stellen.") from None
+            batch //= 2
+        finally:
+            torch.cuda.empty_cache()
     seg = []
     for ch in out["chunks"]:
         a, e = ch["timestamp"]
