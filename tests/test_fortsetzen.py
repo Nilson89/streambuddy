@@ -79,6 +79,12 @@ class Fortsetzen(unittest.TestCase):
             s._mithoeren()
         self.assertEqual(s.transkript[-1]["t"], 2.0)
 
+    def test_abwaehlen_startet_neue_sitzung(self):
+        o = self.alte_sitzung()
+        self.assertEqual(sitzung.abgebrochen_info()["id"], o.name)
+        self.assertEqual(sitzung.abgebrochen_info()["titel"], "Valheim")
+        self.assertNotEqual(sitzung.Sitzung(fortsetzen=False).id, o.name)
+
     def test_sauber_beendet_neue_sitzung(self):
         o = self.alte_sitzung(ende=time.time() - 600)
         self.assertNotEqual(sitzung.Sitzung().id, o.name)

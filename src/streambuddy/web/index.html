@@ -33,6 +33,7 @@
         <div class="status-zeile"><span class="punkt" id="st-enc"></span><span id="st-enc-txt">Encoder …</span></div>
         <div class="abschnitt" id="stream-aus">
           <input id="stream-titel" placeholder="Titel des Streams (optional)">
+          <label class="check" id="fortsetzen-zeile" style="white-space:normal" hidden><input type="checkbox" id="fortsetzen" checked> <span id="fortsetzen-txt"></span></label>
           <div class="zeile"><button id="stream-start" class="gross-knopf">Stream starten</button></div>
           <p class="klein">Starte StreamBuddy kurz vor oder nach dem Livegehen. Der Co-Host hört ab dann mit, und nach dem Beenden schneidet der Cutter die OBS-Aufnahme.</p>
           <details>
@@ -47,6 +48,7 @@
         <div class="abschnitt" id="stream-an" hidden>
           <div class="klein">Streamzeit</div>
           <div class="streamzeit" id="streamzeit">0:00:00</div>
+          <div class="klein" id="fortgesetzt" hidden>Nach einer Unterbrechung fortgesetzt. Der Co-Host weiß noch, was vorher gesagt wurde.</div>
           <div class="zeile"><button id="stream-stop" class="gross-knopf stop">Stream beenden</button></div>
           <label class="check" style="margin-top:8px"><input type="checkbox" id="stop-cutter" checked> danach Shorts schneiden</label>
           <p class="klein" id="stream-fehler" style="color:var(--gelb)"></p>

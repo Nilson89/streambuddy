@@ -71,6 +71,19 @@ def abgebrochen(jetzt: float | None = None) -> Path | None:
     return None
 
 
+def abgebrochen_info() -> dict | None:
+    """Für die Oberfläche: Titel und Streamzeit der Sitzung, die beim nächsten Start fortgesetzt würde."""
+    o = abgebrochen()
+    if not o:
+        return None
+    try:
+        m = json.loads((o / "sitzung.json").read_text(encoding="utf-8"))
+        zuletzt = max(f.stat().st_mtime for f in [o / "sitzung.json", *o.glob("*.jsonl")])
+    except (OSError, json.JSONDecodeError):
+        return None
+    return {"id": o.name, "titel": m.get("titel") or "", "streamzeit": hms(zuletzt - float(m.get("start") or zuletzt))}
+
+
 class Sitzung:
     def __init__(self, quelle_datei: str | None = None, tempo: float = 1.0, titel: str = "",
                  fortsetzen: bool = True):
