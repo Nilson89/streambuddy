@@ -186,17 +186,19 @@ class Sitzung:
                 f"Tabu: {c['tabus']}. Sprich den Fragenden mit Namen an.")
 
     def _transkript_teil(self, frage: str | None = None) -> str:
-        """Ganzer Stream, solange er unter MAX_KONTEXT_ZEICHEN bleibt. Darüber nur die Stellen zur Frage und die
-        letzten zehn Minuten (gedaechtnis.auszug), statt den Anfang abzuschneiden."""
+        """Ganzer Stream, solange er in den Kontext passt. Darüber nur die Stellen zur Frage und die letzten zehn
+        Minuten (gedaechtnis.auszug), statt den Anfang abzuschneiden."""
         with self.lock:
             zeilen = list(self.transkript)
         text = "\n".join(f"[{hms(e['t'])}] {e['text']}" for e in zeilen)
-        if len(text) <= MAX_KONTEXT_ZEICHEN:
+        platz = gedaechtnis.platz(int(self.e["allgemein"].get("kontext", 65536)), MAX_KONTEXT_ZEICHEN)
+        if len(text) <= platz:
             return self._persona() + "\n\nSTREAM BISHER:\n" + text
         if frage is None:   # Vorwärmen: der Anfang ändert sich bei Auszügen mit jeder Frage, nur die Persona lohnt
             return self._persona()
         return (self._persona() + "\n\nSTREAM BISHER (Auszüge, die zur Frage passen, und die letzten zehn Minuten; "
-                "\"...\" heißt: dazwischen wurde etwas anderes besprochen):\n" + gedaechtnis.auszug(zeilen, frage, hms))
+                "\"...\" heißt: dazwischen wurde etwas anderes besprochen):\n"
+                + gedaechtnis.auszug(zeilen, frage, hms, platz))
 
     def _prompt(self, f: dict) -> str:
         with self.lock:

@@ -48,6 +48,28 @@ class Gedaechtnis(unittest.TestCase):
         self.assertIn("STREAM BISHER:\n", teil)
         self.assertEqual(teil.count("\n[") , len(s.transkript))
 
+    def test_kleiner_kontext_schaltet_frueher_um(self):
+        # 16k Kontext: 60 Minuten Dauerreden (rund 45.000 Zeichen) passen nicht mehr ganz, bei 64k schon
+        s = lange_sitzung(stunden=1.0)
+        s.e["allgemein"]["kontext"] = 65536
+        self.assertIn("STREAM BISHER:\n", s._transkript_teil("Welches Bier hat Michel aufgemacht?"))
+        s.e["allgemein"]["kontext"] = 16384
+        teil = s._transkript_teil("Welches Bier hat Michel aufgemacht?")
+        self.assertIn("Auszüge", teil)
+        self.assertIn("Budweiser", teil)
+        self.assertLessEqual(len(teil), gedaechtnis.platz(16384, MAX_KONTEXT_ZEICHEN) + 2000)   # mit Persona
+
+    def test_platz_nach_kontext(self):
+        self.assertEqual(gedaechtnis.platz(65536, 150_000), 137_579)   # 150.000 Zeichen wären 64.500 Token
+        self.assertEqual(gedaechtnis.platz(16384, 150_000), 29_444)
+        self.assertEqual(gedaechtnis.platz(262144, 150_000), 150_000)  # nie mehr als bisher
+
+    def test_auszug_haelt_die_grenze(self):
+        s = lange_sitzung()
+        kurz = gedaechtnis.auszug(s.transkript, "Sumpf Holz Runde sammeln laufen", hms, 9000)
+        self.assertLessEqual(len(kurz), 9000)
+        self.assertIn(f"[{hms(s.transkript[-1]['t'])}]", kurz)        # die letzten Minuten bleiben
+
     def test_bm25_ordnet_nach_treffer(self):
         p = gedaechtnis.bm25([["holz", "sumpf"], ["budweiser", "bier"], ["holz"]], ["budweiser"])
         self.assertEqual(max(range(3), key=lambda i: p[i]), 1)
