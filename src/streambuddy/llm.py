@@ -65,6 +65,18 @@ def laeuft() -> bool:
         return False
 
 
+def _startfehler(log: Path, modell: str) -> str:
+    """Fehlertext, wenn llama-server beim Start abbricht. Zu wenig Grafikspeicher bekommt einen eigenen Hinweis."""
+    try:
+        text = log.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        text = ""
+    if "out of memory" in text or "unable to allocate" in text:
+        return (f"Zu wenig Grafikspeicher für {modell}. In den Einstellungen das Modell auf 12B oder auto stellen "
+                "und andere Programme schließen, die die Grafikkarte belegen.")
+    return "llama-server ist beim Start beendet worden, siehe data/llama-server.log"
+
+
 def starten(kontext: int | None = None) -> None:
     """Startet llama-server, falls er noch nicht läuft. Blockiert, bis das Modell geladen ist."""
     global _proc
@@ -90,7 +102,8 @@ def starten(kontext: int | None = None) -> None:
                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     for _ in range(300):
         if _proc.poll() is not None:
-            _status.update(zustand="fehler", fehler="llama-server ist beim Start beendet worden, siehe data/llama-server.log")
+            log.close()
+            _status.update(zustand="fehler", fehler=_startfehler(config.DATA / "llama-server.log", gemma.name))
             raise RuntimeError(_status["fehler"])
         if laeuft():
             _status["zustand"] = "bereit"
