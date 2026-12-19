@@ -26,6 +26,29 @@ Modelle: Gemma 3 27B QAT (Gemma Terms of Use) für Text und Bilder, Whisper larg
 
 Danach startest du StreamBuddy mit `streambuddy.cmd` im Zielordner. Die Oberfläche öffnet sich unter http://127.0.0.1:7870. **Update:** `install.bat` noch einmal starten. Einstellungen, Streams und Shorts im Ordner `data` bleiben erhalten.
 
+## Installation (Linux)
+
+Getestet auf CachyOS (Arch) mit einer NVIDIA RTX 5090, Treiber 620. Für AMD lädt das Skript PyTorch mit ROCm 7.2
+und llama.cpp für ROCm; das habe ich nicht auf einer AMD-Karte unter Linux getestet.
+
+Vorher über den Paketmanager installieren: `git`, `ffmpeg`, [uv](https://docs.astral.sh/uv/) und für das Mikrofon
+PulseAudio oder PipeWire mit `pactl` (bei den meisten Desktops schon da). Ein CUDA Toolkit braucht es nicht, nur den
+Treiber: llama.cpp bringt seine CUDA-Bibliotheken mit.
+
+```
+curl -fsSLO https://github.com/Nilson89/streambuddy/raw/main/install.sh
+bash install.sh
+```
+
+Das Skript erkennt die Karte über `nvidia-smi` bzw. `rocminfo`, holt StreamBuddy nach `~/streambuddy` (anderer Ordner:
+`STREAMBUDDY_DIR=...`), richtet Python 3.12 mit PyTorch ein und lädt llama.cpp und die Modelle (ca. 20 GB). Gestartet
+wird mit `./streambuddy.sh` im Zielordner, die Oberfläche liegt unter http://127.0.0.1:7870. **Update:** `install.sh`
+noch einmal starten, der Ordner `data` bleibt.
+
+Mikrofon: Auf der Seite Co-Host stehen die Quellen aus `pactl list short sources`. Die Einträge mit `.monitor` am Ende
+sind der Ton, der gerade abgespielt wird (zum Beispiel ein Discord-Call), nicht ein Mikrofon. Mit „netzwerk“ kommt der
+Ton wie unter Windows per RTMP aus OBS.
+
 ## So richtest du es ein
 
 1. **Co-Host:** Namen vergeben, Stimme wählen (Probehören), deinen Twitch-Kanal und das Mikrofon mit deiner Stimme eintragen.
@@ -37,7 +60,7 @@ Wichtig: In OBS die Aufnahme beim Streamen mitlaufen lassen (Einstellungen → A
 
 ## Mehrere Grafikkarten
 
-StreamBuddy rechnet auf der Karte mit dem meisten Grafikspeicher. Spiel und OBS bleiben auf deiner Gaming-Karte, wenn die Bildschirme dort angeschlossen sind. Mit `set STREAMBUDDY_GPU=gfx1201` (AMD) oder `set STREAMBUDDY_GPU=cuda` (NVIDIA) vor der Installation lässt sich die Wahl erzwingen.
+StreamBuddy rechnet auf der Karte mit dem meisten Grafikspeicher. Spiel und OBS bleiben auf deiner Gaming-Karte, wenn die Bildschirme dort angeschlossen sind. Mit `set STREAMBUDDY_GPU=gfx1201` (AMD) oder `set STREAMBUDDY_GPU=cuda` (NVIDIA) vor der Installation lässt sich die Wahl erzwingen, unter Linux mit `STREAMBUDDY_GPU=cuda bash install.sh` bzw. `=rocm`.
 
 ## StreamBuddy auf einem eigenen PC (Dual-PC)
 
