@@ -1,6 +1,7 @@
 """Live-Anzeige der Grafikkarte (Speicher und Auslastung), damit man sieht, was sie gerade leistet.
 
-Unter Windows über die Leistungsindikatoren „GPU Adapter Memory“ und „GPU Engine“ (funktionieren mit AMD und NVIDIA).
+Unter Windows über die Leistungsindikatoren „GPU Adapter Memory“ und „GPU Engine“ (funktionieren mit AMD und NVIDIA),
+unter Linux über nvidia-smi (NVIDIA) bzw. rocm-smi (AMD).
 Gelesen wird alle 3 Sekunden in einem eigenen Thread; die Oberfläche fragt nur den letzten Wert ab.
 """
 from __future__ import annotations
@@ -62,9 +63,46 @@ def _loop() -> None:
         time.sleep(3)
 
 
+def _linux_lesen() -> dict | None:
+    """Speicher und Auslastung der Karte mit dem meisten belegten Speicher, wie unter Windows."""
+    try:
+        r = subprocess.run(["nvidia-smi", "--query-gpu=memory.used,memory.total,utilization.gpu",
+                            "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=10)
+        karten = [[float(x) for x in z.split(",")] for z in r.stdout.strip().splitlines() if z.strip()]
+        if karten:
+            b, g, a = max(karten, key=lambda k: k[0])
+            return {"belegt_gb": round(b / 1024, 1), "gesamt_gb": round(g / 1024, 1), "auslastung": round(a)}
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        pass
+    try:
+        r = subprocess.run(["rocm-smi", "--showmeminfo", "vram", "--showuse", "--json"],
+                           capture_output=True, text=True, timeout=10)
+        karten = []
+        for v in json.loads(r.stdout).values():
+            b = float(v.get("VRAM Total Used Memory (B)", 0))
+            g = float(v.get("VRAM Total Memory (B)", 0))
+            a = float(str(v.get("GPU use (%)", 0)).strip("%") or 0)
+            karten.append((b, g, a))
+        if karten:
+            b, g, a = max(karten)
+            return {"belegt_gb": round(b / 2 ** 30, 1), "gesamt_gb": round(g / 2 ** 30, 1), "auslastung": round(a)}
+    except (OSError, ValueError, AttributeError, subprocess.TimeoutExpired):
+        pass
+    return None
+
+
+def _linux_loop() -> None:
+    _device_info()
+    while True:
+        v = _linux_lesen()
+        if v:
+            _STATE.update(belegt_gb=v["belegt_gb"], ausgelagert_gb=0.0, auslastung=v["auslastung"], zeit=time.time())
+            _STATE["gesamt_gb"] = _STATE["gesamt_gb"] or v["gesamt_gb"]
+        time.sleep(3)
+
+
 def start() -> None:
-    if os.name == "nt":
-        threading.Thread(target=_loop, daemon=True).start()
+    threading.Thread(target=_loop if os.name == "nt" else _linux_loop, daemon=True).start()
 
 
 def state() -> dict:
