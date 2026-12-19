@@ -18,7 +18,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import config, hoeren, llm, stimmen
+from . import config, gedaechtnis, hoeren, llm, stimmen
 
 MAX_KONTEXT_ZEICHEN = 150_000   # ca. 45k Token Transkript im Prompt
 
@@ -185,18 +185,24 @@ class Sitzung:
                 f"Aussagen in eigenen Worten wieder, nie als wörtliches Zitat. Erfinde nichts, was nicht gesagt wurde. "
                 f"Tabu: {c['tabus']}. Sprich den Fragenden mit Namen an.")
 
-    def _transkript_teil(self) -> str:
+    def _transkript_teil(self, frage: str | None = None) -> str:
+        """Ganzer Stream, solange er unter MAX_KONTEXT_ZEICHEN bleibt. Darüber nur die Stellen zur Frage und die
+        letzten zehn Minuten (gedaechtnis.auszug), statt den Anfang abzuschneiden."""
         with self.lock:
-            text = "\n".join(f"[{hms(e['t'])}] {e['text']}" for e in self.transkript)
-        if len(text) > MAX_KONTEXT_ZEICHEN:
-            text = "(Anfang gekürzt)\n" + text[-MAX_KONTEXT_ZEICHEN:]
-        return self._persona() + "\n\nSTREAM BISHER:\n" + text
+            zeilen = list(self.transkript)
+        text = "\n".join(f"[{hms(e['t'])}] {e['text']}" for e in zeilen)
+        if len(text) <= MAX_KONTEXT_ZEICHEN:
+            return self._persona() + "\n\nSTREAM BISHER:\n" + text
+        if frage is None:   # Vorwärmen: der Anfang ändert sich bei Auszügen mit jeder Frage, nur die Persona lohnt
+            return self._persona()
+        return (self._persona() + "\n\nSTREAM BISHER (Auszüge, die zur Frage passen, und die letzten zehn Minuten; "
+                "\"...\" heißt: dazwischen wurde etwas anderes besprochen):\n" + gedaechtnis.auszug(zeilen, frage, hms))
 
     def _prompt(self, f: dict) -> str:
         with self.lock:
             ch = "\n".join(f"[{hms(e['t'])}] {e['user']}: {e['msg']}" for e in self.chat[-40:])
         s = self.e["allgemein"]["streamer"]
-        return (self._transkript_teil() + f"\n\nLETZTE CHATNACHRICHTEN:\n{ch}\n\n"
+        return (self._transkript_teil(f["frage"]) + f"\n\nLETZTE CHATNACHRICHTEN:\n{ch}\n\n"
                 f"Jetzt ist Streamzeit {hms(self.jetzt())}. {f['user']} fragt: {f['frage']}\n\n"
                 f"Antworte als JSON. art: \"stream\", wenn es um {s} oder den Stream geht, sonst \"allgemein\". "
                 f"beleg: die Streamzeit (h:mm:ss) der Stelle, an der {s} genau dazu etwas sagt, oder \"keiner\". "
