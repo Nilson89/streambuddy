@@ -14,11 +14,26 @@ Status: im Aufbau (Beta).
 
 ## Voraussetzungen
 
-- Grafikkarte mit 32 GB Grafikspeicher (getestet: AMD Radeon AI PRO R9700). Mit 24 GB geht es mit kleinerem Kontext (Seite Cutter → Kontext 16k).
+- Grafikkarte mit 32 GB Grafikspeicher für Gemma 4 31B (getestet: AMD Radeon AI PRO R9700, NVIDIA RTX 5090). Mit weniger Speicher nimmt StreamBuddy Gemma 4 12B (ab 12 GB).
 - 32 GB RAM, etwa 25 GB freier Speicher
 - OBS Studio für Stream und Aufnahme
 
-Modelle: Gemma 3 27B QAT (Gemma Terms of Use) für Text und Bilder, Whisper large-v3-turbo (MIT) für die Sprache, Piper-Stimmen für den Co-Host. Alles läuft offline auf deinem PC, nichts geht in die Cloud.
+Modelle: Gemma 4 31B oder 12B QAT (Apache 2.0) für Text und Bilder, Whisper large-v3-turbo (MIT) für die Sprache, Piper-Stimmen für den Co-Host. Alles läuft offline auf deinem PC, nichts geht in die Cloud.
+
+## Welches Modell?
+
+Gemessen auf einer RTX 5090 mit dem Prompt des Co-Hosts auf einem 92-Minuten-Stream (Transkript ganz im Prompt,
+16 Fragen, deren Antwort im Stream vorkam, und 4, deren Antwort nie vorkam; 5 Durchläufe, Median):
+
+| Modell | Datei | richtig | richtig, aber Beleg-Zeit falsch | erfunden | Antwort (warm) | Grafikspeicher mit 64k |
+|---|---|---|---|---|---|---|
+| Gemma 3 27B QAT Q4_0 (bisher) | 15,6 GB | 6 von 16 | 6 | 3 | 1,0 s | 22 GB |
+| Gemma 4 12B QAT Q4_0 | 7,0 GB | 12 von 16 | 2 | 1 | 0,5 s | 9 GB |
+| Gemma 4 26B-A4B QAT Q4_0 | 14,6 GB | 7 von 16 | 3 | 1 | 0,3 s | 17 GB |
+| Gemma 4 31B QAT Q4_0 | 18,0 GB | 15 von 16 | 0 | 1 | 1,1 s | 25 GB |
+
+Die Fragen nach Dingen, die nie gesagt wurden, haben alle vier Modelle ehrlich beantwortet. Das 26B-A4B ist am
+schnellsten, findet aber deutlich weniger. Darum 31B ab 32 GB, sonst 12B.
 
 ## Installation (Windows 10/11)
 
